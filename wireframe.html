@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>sgg — 와이어프레임</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, 'Apple SD Gothic Neo', sans-serif;
+      background: #f0f0f0;
+      padding: 40px 20px 60px;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 22px;
+      font-weight: 700;
+      color: #111;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      text-align: center;
+      font-size: 13px;
+      color: #888;
+      margin-bottom: 40px;
+    }
+
+    /* 탭 네비게이션 */
+    .tab-nav {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 32px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 8px 18px;
+      border-radius: 20px;
+      border: 1.5px solid #bbb;
+      background: #fff;
+      font-size: 13px;
+      color: #555;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn.active {
+      background: #222;
+      border-color: #222;
+      color: #fff;
+    }
+
+    /* 화면 그리드 */
+    .screens-wrapper {
+      display: flex;
+      justify-content: center;
+      gap: 32px;
+      flex-wrap: wrap;
+    }
+
+    /* 화면 카드 */
+    .screen-card {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+    }
+    .screen-card.visible { display: flex; }
+
+    .screen-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #444;
+      margin-bottom: 10px;
+      letter-spacing: -0.3px;
+    }
+
+    /* 폰 프레임 */
+    .phone {
+      width: 320px;
+      height: 693px;
+      border: 2.5px solid #333;
+      border-radius: 40px;
+      background: #fff;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+    }
+
+    /* 상태바 */
+    .status-bar {
+      height: 44px;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #222;
+      border-bottom: 1px solid #eee;
+      flex-shrink: 0;
+    }
+    .status-bar .notch {
+      width: 90px;
+      height: 20px;
+      background: #333;
+      border-radius: 0 0 14px 14px;
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 0;
+    }
+
+    /* 탭바 */
+    .tab-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 72px;
+      background: #fff;
+      border-top: 1px solid #e0e0e0;
+      display: flex;
+      align-items: flex-start;
+      padding-top: 10px;
+    }
+    .tab-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    .tab-icon {
+      width: 24px;
+      height: 24px;
+      border: 2px solid #bbb;
+      border-radius: 4px;
+    }
+    .tab-icon.active {
+      border-color: #111;
+      background: #111;
+    }
+    .tab-text {
+      font-size: 10px;
+      color: #bbb;
+    }
+    .tab-text.active { color: #111; font-weight: 700; }
+
+    /* FAB */
+    .fab {
+      position: absolute;
+      right: 20px;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: #333;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .fab-icon {
+      width: 22px;
+      height: 22px;
+      border: 2.5px solid #fff;
+      border-radius: 4px;
+      position: relative;
+    }
+    .fab-icon::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    /* 지도 */
+    .map-area {
+      position: absolute;
+      top: 44px;
+      left: 0; right: 0;
+      bottom: 72px;
+      background: repeating-linear-gradient(
+        0deg, #f7f7f7 0px, #f7f7f7 20px, #efefef 20px, #efefef 21px
+      ),
+      repeating-linear-gradient(
+        90deg, #f7f7f7 0px, #f7f7f7 20px, #efefef 20px, #efefef 21px
+      );
+      overflow: hidden;
+    }
+    .map-label {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 12px;
+      color: #ccc;
+      font-weight: 500;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    /* 지도 핀들 */
+    .pin {
+      position: absolute;
+      width: 52px;
+      height: 52px;
+      border: 2.5px solid #333;
+      border-radius: 8px;
+      background: #ddd;
+      overflow: hidden;
+    }
+    .pin::after {
+      content: '📸';
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 18px;
+    }
+    .pin-shadow {
+      position: absolute;
+      bottom: -4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 8px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.2);
+    }
+
+    /* 내 위치 버튼 */
+    .location-btn {
+      position: absolute;
+      right: 12px;
+      top: 60px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #fff;
+      border: 1px solid #ddd;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    }
+
+    /* 로딩 뱃지 */
+    .loader-badge {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #fff;
+      border-radius: 16px;
+      padding: 4px 12px;
+      font-size: 11px;
+      color: #888;
+      border: 1px solid #eee;
+      white-space: nowrap;
+    }
+
+    /* 카메라 화면 */
+    .camera-area {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #1a1a1a;
+      display: flex;
+      flex-direction: column;
+    }
+    .camera-viewfinder {
+      flex: 1;
+      background: #2a2a2a;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .camera-grid {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(to right, rgba(255,255,255,0.07) 1px, transparent 1px) 0 0 / 33.3% 100%,
+        linear-gradient(to bottom, rgba(255,255,255,0.07) 1px, transparent 1px) 0 0 / 100% 33.3%;
+    }
+    .camera-focus {
+      width: 80px;
+      height: 80px;
+      border: 1.5px solid rgba(255,255,255,0.6);
+      border-radius: 4px;
+    }
+    .camera-controls {
+      height: 140px;
+      background: #111;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 36px;
+    }
+    .camera-close {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 18px;
+    }
+    .camera-shutter {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 3px solid #fff;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .camera-shutter-inner {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .camera-flip {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 16px;
+    }
+
+    /* 에디터 화면 */
+    .editor-area {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+    }
+    .editor-topbar {
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background: #111;
+      flex-shrink: 0;
+    }
+    .editor-btn-text {
+      font-size: 14px;
+      color: rgba(255,255,255,0.7);
+      font-weight: 500;
+    }
+    .editor-btn-done {
+      font-size: 14px;
+      color: #fff;
+      font-weight: 700;
+      background: #333;
+      padding: 6px 14px;
+      border-radius: 16px;
+    }
+    .editor-canvas {
+      flex: 1;
+      background: #2a2a2a;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .editor-photo {
+      width: 100%;
+      height: 100%;
+      background: repeating-linear-gradient(
+        45deg, #333 0px, #333 10px, #2a2a2a 10px, #2a2a2a 20px
+      );
+      position: relative;
+    }
+    .editor-stroke1 {
+      position: absolute;
+      top: 30%; left: 20%;
+      width: 120px;
+      height: 3px;
+      background: rgba(255,255,255,0.8);
+      border-radius: 2px;
+      transform: rotate(-10deg);
+    }
+    .editor-stroke2 {
+      position: absolute;
+      top: 40%; left: 30%;
+      width: 80px;
+      height: 5px;
+      background: rgba(255,255,255,0.6);
+      border-radius: 3px;
+      transform: rotate(15deg);
+    }
+    .editor-stroke3 {
+      position: absolute;
+      top: 55%; left: 15%;
+      width: 150px;
+      height: 2px;
+      background: rgba(255,255,255,0.5);
+      border-radius: 2px;
+      transform: rotate(-5deg);
+    }
+    .editor-toolbar {
+      height: 120px;
+      background: #111;
+      padding: 12px 16px;
+      flex-shrink: 0;
+    }
+    .editor-toolbar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .editor-toolbar-label {
+      font-size: 10px;
+      color: #666;
+      width: 28px;
+      flex-shrink: 0;
+    }
+    .color-dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .color-dot.selected {
+      border: 2.5px solid #fff;
+    }
+    .stroke-btn {
+      height: 24px;
+      border-radius: 3px;
+      background: #555;
+      flex: 1;
+      position: relative;
+    }
+    .stroke-btn.selected { background: #fff; }
+    .stroke-line {
+      position: absolute;
+      left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      width: 60%;
+      background: #999;
+      border-radius: 2px;
+    }
+    .stroke-btn.selected .stroke-line { background: #333; }
+
+    /* 게시물 상세 */
+    .detail-area {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+    }
+    .detail-header {
+      height: 52px;
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      border-bottom: 1px solid #eee;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .back-btn {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      font-size: 18px;
+      color: #333;
+    }
+    .detail-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #222;
+    }
+    .detail-image {
+      width: 100%;
+      height: 280px;
+      background: repeating-linear-gradient(
+        45deg, #e8e8e8 0px, #e8e8e8 10px, #f0f0f0 10px, #f0f0f0 20px
+      );
+      flex-shrink: 0;
+      position: relative;
+    }
+    .detail-image-label {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 12px;
+      color: #bbb;
+    }
+    .detail-info {
+      padding: 14px 16px;
+      border-bottom: 1px solid #f0f0f0;
+      flex-shrink: 0;
+    }
+    .detail-meta {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .meta-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .meta-icon {
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid #bbb;
+      border-radius: 3px;
+    }
+    .meta-text {
+      font-size: 12px;
+      color: #888;
+    }
+    .doodle-btn {
+      margin: 14px 16px;
+      height: 46px;
+      background: #222;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .doodle-btn-text {
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .log-section {
+      flex: 1;
+      overflow: hidden;
+    }
+    .log-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #aaa;
+      padding: 10px 16px 6px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+    .log-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+    }
+    .log-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #e0e0e0;
+      flex-shrink: 0;
+    }
+    .log-user {
+      font-size: 12px;
+      color: #555;
+      flex: 1;
+    }
+    .log-time {
+      font-size: 11px;
+      color: #ccc;
+    }
+
+    /* 프로필 화면 */
+    .profile-area {
+      position: absolute;
+      top: 44px; left: 0; right: 0; bottom: 72px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+    }
+    .profile-header {
+      padding: 20px 16px 16px;
+      border-bottom: 1px solid #f0f0f0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .profile-avatar {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: #e0e0e0;
+      border: 2px solid #ddd;
+    }
+    .profile-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: #222;
+    }
+    .profile-stat {
+      font-size: 12px;
+      color: #888;
+    }
+    .profile-signout {
+      margin-top: 4px;
+      padding: 6px 16px;
+      border: 1px solid #ddd;
+      border-radius: 16px;
+      font-size: 12px;
+      color: #888;
+    }
+    .profile-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2px;
+      flex: 1;
+      overflow: hidden;
+      padding: 2px;
+    }
+    .grid-item {
+      aspect-ratio: 1;
+      background: repeating-linear-gradient(
+        45deg, #e8e8e8 0px, #e8e8e8 6px, #f0f0f0 6px, #f0f0f0 12px
+      );
+      position: relative;
+    }
+    .grid-doodle-badge {
+      position: absolute;
+      bottom: 4px;
+      right: 4px;
+      background: rgba(0,0,0,0.5);
+      border-radius: 8px;
+      padding: 1px 5px;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .grid-badge-text {
+      font-size: 9px;
+      color: #fff;
+    }
+
+    /* 권한 거부 화면 */
+    .perm-area {
+      position: absolute;
+      top: 44px; left: 0; right: 0; bottom: 72px;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 32px;
+    }
+    .perm-icon {
+      width: 72px;
+      height: 72px;
+      border: 3px solid #ddd;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+    }
+    .perm-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #222;
+      text-align: center;
+    }
+    .perm-desc {
+      font-size: 13px;
+      color: #888;
+      text-align: center;
+      line-height: 1.6;
+    }
+    .perm-btn {
+      margin-top: 8px;
+      padding: 14px 28px;
+      background: #222;
+      border-radius: 28px;
+    }
+    .perm-btn-text {
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    /* 범례 */
+    .legend {
+      margin-top: 48px;
+      max-width: 860px;
+      margin-left: auto;
+      margin-right: auto;
+      background: #fff;
+      border-radius: 16px;
+      padding: 24px 28px;
+      border: 1px solid #e8e8e8;
+    }
+    .legend h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #333;
+      margin-bottom: 14px;
+    }
+    .legend-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px 24px;
+    }
+    .legend-item {
+      font-size: 12px;
+      color: #666;
+      line-height: 1.5;
+    }
+    .legend-item strong {
+      color: #333;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+<h1>sgg — 와이어프레임</h1>
+<p class="subtitle">지도 위 낙서 공유 앱 · 핵심 화면 4개</p>
+
+<!-- 탭 네비게이션 -->
+<div class="tab-nav">
+  <button class="tab-btn active" onclick="showAll(this, 'all')">전체 보기</button>
+  <button class="tab-btn" onclick="showAll(this, 'map')">① 지도 화면</button>
+  <button class="tab-btn" onclick="showAll(this, 'camera')">② 카메라</button>
+  <button class="tab-btn" onclick="showAll(this, 'editor')">③ 낙서 에디터</button>
+  <button class="tab-btn" onclick="showAll(this, 'detail')">④ 게시물 상세</button>
+  <button class="tab-btn" onclick="showAll(this, 'profile')">⑤ 프로필</button>
+</div>
+
+<div class="screens-wrapper" id="screens">
+
+  <!-- ① 지도 화면 -->
+  <div class="screen-card visible" data-screen="map">
+    <div class="screen-label">① 지도 화면 (메인)</div>
+    <div class="phone">
+      <!-- 상태바 -->
+      <div class="status-bar">
+        <span>9:41</span>
+        <div class="notch"></div>
+        <span>●●●</span>
+      </div>
+
+      <!-- 지도 영역 -->
+      <div class="map-area">
+        <div class="map-label">NAVER MAP</div>
+
+        <!-- 핀들 -->
+        <div class="pin" style="top:25%;left:30%;"></div>
+        <div class="pin" style="top:38%;left:55%;"></div>
+        <div class="pin" style="top:55%;left:20%;"></div>
+        <div class="pin" style="top:20%;left:65%;"></div>
+        <div class="pin" style="top:65%;left:48%;"></div>
+
+        <!-- 내 위치 버튼 -->
+        <div class="location-btn">◎</div>
+
+        <!-- 로딩 뱃지 -->
+        <div class="loader-badge">● 주변 낙서 불러오는 중</div>
+      </div>
+
+      <!-- FAB -->
+      <div class="fab" style="bottom: 88px;">
+        <div class="fab-icon"></div>
+      </div>
+
+      <!-- 탭바 -->
+      <div class="tab-bar">
+        <div class="tab-item">
+          <div class="tab-icon active"></div>
+          <div class="tab-text active">지도</div>
+        </div>
+        <div class="tab-item">
+          <div class="tab-icon"></div>
+          <div class="tab-text">프로필</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ① 지도 화면 — 권한 거부 상태 -->
+  <div class="screen-card visible" data-screen="map">
+    <div class="screen-label">① 지도 화면 (위치 권한 거부)</div>
+    <div class="phone">
+      <div class="status-bar">
+        <span>9:41</span>
+        <div class="notch"></div>
+        <span>●●●</span>
+      </div>
+
+      <div class="perm-area">
+        <div class="perm-icon">📍</div>
+        <div class="perm-title">위치 권한이 필요해요</div>
+        <div class="perm-desc">내 주변 낙서를 보고<br>새 낙서를 올리려면<br>위치 정보가 필요합니다.</div>
+        <div class="perm-btn">
+          <div class="perm-btn-text">위치 권한 허용하기</div>
+        </div>
+      </div>
+
+      <div class="tab-bar">
+        <div class="tab-item">
+          <div class="tab-icon active"></div>
+          <div class="tab-text active">지도</div>
+        </div>
+        <div class="tab-item">
+          <div class="tab-icon"></div>
+          <div class="tab-text">프로필</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 카메라 -->
+  <div class="screen-card visible" data-screen="camera">
+    <div class="screen-label">② 카메라</div>
+    <div class="phone">
+      <div class="camera-area">
+        <!-- 뷰파인더 -->
+        <div class="camera-viewfinder">
+          <div class="camera-grid"></div>
+          <div class="camera-focus"></div>
+        </div>
+
+        <!-- 컨트롤 -->
+        <div class="camera-controls">
+          <div class="camera-close">✕</div>
+          <div class="camera-shutter">
+            <div class="camera-shutter-inner"></div>
+          </div>
+          <div class="camera-flip">⇄</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 낙서 에디터 -->
+  <div class="screen-card visible" data-screen="editor">
+    <div class="screen-label">③ 낙서 에디터</div>
+    <div class="phone">
+      <div class="editor-area">
+        <!-- 탑바 -->
+        <div class="editor-topbar">
+          <div class="editor-btn-text">↩ 되돌리기</div>
+          <div class="editor-btn-done">완료 →</div>
+        </div>
+
+        <!-- 캔버스 -->
+        <div class="editor-canvas">
+          <div class="editor-photo">
+            <div class="editor-stroke1"></div>
+            <div class="editor-stroke2"></div>
+            <div class="editor-stroke3"></div>
+          </div>
+        </div>
+
+        <!-- 툴바 -->
+        <div class="editor-toolbar">
+          <!-- 색상 -->
+          <div class="editor-toolbar-row">
+            <div class="editor-toolbar-label" style="font-size:10px;color:#666;">색상</div>
+            <div class="color-dot selected" style="background:#fff;"></div>
+            <div class="color-dot" style="background:#ccc;"></div>
+            <div class="color-dot" style="background:#888;"></div>
+            <div class="color-dot" style="background:#444;"></div>
+            <div class="color-dot" style="background:#f44;"></div>
+            <div class="color-dot" style="background:#44f;"></div>
+            <div class="color-dot" style="background:#4f4;"></div>
+            <div class="color-dot" style="background:#fa0;"></div>
+          </div>
+          <!-- 굵기 -->
+          <div class="editor-toolbar-row">
+            <div class="editor-toolbar-label" style="font-size:10px;color:#666;">굵기</div>
+            <div class="stroke-btn selected" style="flex:0.6;">
+              <div class="stroke-line" style="height:2px;"></div>
+            </div>
+            <div class="stroke-btn" style="flex:0.8;">
+              <div class="stroke-line" style="height:4px;"></div>
+            </div>
+            <div class="stroke-btn" style="flex:1;">
+              <div class="stroke-line" style="height:7px;"></div>
+            </div>
+            <div class="stroke-btn" style="flex:1.3;">
+              <div class="stroke-line" style="height:11px;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ④ 게시물 상세 -->
+  <div class="screen-card visible" data-screen="detail">
+    <div class="screen-label">④ 게시물 상세</div>
+    <div class="phone">
+      <div class="detail-area">
+        <!-- 헤더 -->
+        <div class="detail-header">
+          <div class="back-btn">‹</div>
+          <div class="detail-title">낙서 보기</div>
+        </div>
+
+        <!-- 이미지 -->
+        <div class="detail-image">
+          <div class="detail-image-label">낙서 합성 이미지</div>
+          <!-- 낙서 선 -->
+          <div style="position:absolute;top:35%;left:15%;width:120px;height:3px;background:rgba(0,0,0,0.3);transform:rotate(-8deg);border-radius:2px;"></div>
+          <div style="position:absolute;top:50%;left:25%;width:90px;height:5px;background:rgba(0,0,0,0.2);transform:rotate(12deg);border-radius:3px;"></div>
+        </div>
+
+        <!-- 메타 정보 -->
+        <div class="detail-info">
+          <div class="detail-meta">
+            <div class="meta-item">
+              <div class="meta-icon"></div>
+              <div class="meta-text">낙서 3개</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-icon" style="border-radius:50%;"></div>
+              <div class="meta-text">3시간 전</div>
+            </div>
+            <div class="meta-item">
+              <div class="meta-text" style="color:#555;">@user_abc</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 낙서 추가 버튼 -->
+        <div class="doodle-btn">
+          <div class="doodle-btn-text">✏️ 나도 낙서하기</div>
+        </div>
+
+        <!-- 낙서 로그 -->
+        <div class="log-section">
+          <div class="log-title">낙서 참여자</div>
+          <div class="log-item">
+            <div class="log-avatar"></div>
+            <div class="log-user">@user_abc <span style="color:#bbb;">최초 게시</span></div>
+            <div class="log-time">3시간 전</div>
+          </div>
+          <div class="log-item">
+            <div class="log-avatar"></div>
+            <div class="log-user">@user_xyz</div>
+            <div class="log-time">2시간 전</div>
+          </div>
+          <div class="log-item">
+            <div class="log-avatar"></div>
+            <div class="log-user">@user_qqq</div>
+            <div class="log-time">1시간 전</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑤ 프로필 -->
+  <div class="screen-card visible" data-screen="profile">
+    <div class="screen-label">⑤ 프로필</div>
+    <div class="phone">
+      <div class="status-bar">
+        <span>9:41</span>
+        <div class="notch"></div>
+        <span>●●●</span>
+      </div>
+
+      <div class="profile-area">
+        <!-- 프로필 헤더 -->
+        <div class="profile-header">
+          <div class="profile-avatar"></div>
+          <div class="profile-name">@username</div>
+          <div class="profile-stat">낙서 12개</div>
+          <div class="profile-signout">로그아웃</div>
+        </div>
+
+        <!-- 그리드 -->
+        <div class="profile-grid">
+          <div class="grid-item">
+            <div class="grid-doodle-badge">
+              <div class="grid-badge-text">✏ 5</div>
+            </div>
+          </div>
+          <div class="grid-item">
+            <div class="grid-doodle-badge">
+              <div class="grid-badge-text">✏ 2</div>
+            </div>
+          </div>
+          <div class="grid-item">
+            <div class="grid-doodle-badge">
+              <div class="grid-badge-text">✏ 8</div>
+            </div>
+          </div>
+          <div class="grid-item">
+            <div class="grid-doodle-badge">
+              <div class="grid-badge-text">✏ 1</div>
+            </div>
+          </div>
+          <div class="grid-item">
+            <div class="grid-doodle-badge">
+              <div class="grid-badge-text">✏ 3</div>
+            </div>
+          </div>
+          <div class="grid-item">
+            <div class="grid-doodle-badge">
+              <div class="grid-badge-text">✏ 0</div>
+            </div>
+          </div>
+          <div class="grid-item"></div>
+          <div class="grid-item"></div>
+          <div class="grid-item"></div>
+        </div>
+      </div>
+
+      <div class="tab-bar">
+        <div class="tab-item">
+          <div class="tab-icon"></div>
+          <div class="tab-text">지도</div>
+        </div>
+        <div class="tab-item">
+          <div class="tab-icon active"></div>
+          <div class="tab-text active">프로필</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end screens-wrapper -->
+
+<!-- 범례 -->
+<div class="legend">
+  <h3>화면 흐름 요약</h3>
+  <div class="legend-grid">
+    <div class="legend-item"><strong>① 지도 화면</strong><br>앱 진입 시 첫 화면. 현재 위치 기반으로 주변 낙서 핀 표시. 카메라 FAB 탭 → ②</div>
+    <div class="legend-item"><strong>② 카메라</strong><br>현재 위치에서 사진 촬영. 셔터 → ③ 낙서 에디터로 이동 (imageUri 전달)</div>
+    <div class="legend-item"><strong>③ 낙서 에디터</strong><br>사진 위에 자유롭게 드로잉. 완료 → 합성 이미지 Supabase 업로드 → ① 지도 복귀</div>
+    <div class="legend-item"><strong>④ 게시물 상세</strong><br>지도 핀 탭 시 진입. 합성 이미지 + 낙서 참여자 목록. "나도 낙서하기" → ③ 에디터 (postId 전달)</div>
+    <div class="legend-item"><strong>⑤ 프로필</strong><br>내가 올린 낙서 그리드. 로그인 상태에서만 업로드 가능.</div>
+    <div class="legend-item"><strong>권한 거부 상태</strong><br>위치 권한 없을 때 지도 대신 안내 화면 표시. 버튼 탭 → 시스템 권한 요청.</div>
+  </div>
+</div>
+
+<script>
+  function showAll(btn, target) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    document.querySelectorAll('.screen-card').forEach(card => {
+      if (target === 'all') {
+        card.classList.add('visible');
+      } else {
+        const screen = card.getAttribute('data-screen');
+        card.classList.toggle('visible', screen === target);
+      }
+    });
+  }
+</script>
+</body>
+</html>
