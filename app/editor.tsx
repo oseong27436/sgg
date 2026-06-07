@@ -1,16 +1,13 @@
 import { useRef, useState } from 'react';
 import {
   StyleSheet, View, TouchableOpacity, Text,
-  ActivityIndicator, Alert, ScrollView, Modal,
+  ActivityIndicator, Alert, ScrollView, Modal, Image, Animated,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Canvas as SkiaCanvas, Circle, SweepGradient, vec } from '@shopify/react-native-skia';
 import DoodleCanvas, { DoodleCanvasRef, DrawTool } from '../components/editor/DoodleCanvas';
-import { usePosts } from '../hooks/usePosts';
-import { useAuth } from '../hooks/useAuth';
-import { useLocation } from '../hooks/useLocation';
 
 type EditorTab = 'brush' | 'stamp' | 'text' | 'eraser';
 
@@ -24,6 +21,11 @@ const FULL_PALETTE = [
 ];
 
 const STAMP_CATEGORIES: { label: string; emojis: string[] }[] = [
+  { label: '커스텀', emojis: [
+    'img:map_pin', 'img:speech_bubble_here', 'img:recommended', 'img:route_pins',
+    'img:camera_click', 'img:heart_face', 'img:like_bubble', 'img:phone_heart',
+    'img:shooting_star', 'img:sparkles',
+  ] },
   { label: '추천', emojis: ['❤️', '⭐', '✨', '🎉', '👍', '🔥', '💯', '🙌'] },
   { label: '감정', emojis: ['😊', '😍', '🥰', '😂', '😭', '😎', '🥺', '😤'] },
   { label: '자연', emojis: ['🌸', '🌿', '🌈', '☁️', '🌊', '🌻', '🍃', '🌙'] },
@@ -31,6 +33,19 @@ const STAMP_CATEGORIES: { label: string; emojis: string[] }[] = [
   { label: '일상', emojis: ['📍', '📷', '🎵', '💌', '🛍️', '🎨', '📚', '✏️'] },
   { label: '여행', emojis: ['✈️', '🗺️', '🏔️', '🏖️', '🚂', '🗼', '🏕️', '🚗'] },
 ];
+
+const IMAGE_STAMP_PREVIEWS: Record<string, ReturnType<typeof require>> = {
+  'img:map_pin':            require('../assets/stamps/map_pin.png'),
+  'img:speech_bubble_here': require('../assets/stamps/speech_bubble_here.png'),
+  'img:recommended':        require('../assets/stamps/recommended.png'),
+  'img:route_pins':         require('../assets/stamps/route_pins.png'),
+  'img:camera_click':       require('../assets/stamps/camera_click.png'),
+  'img:heart_face':         require('../assets/stamps/heart_face.png'),
+  'img:like_bubble':        require('../assets/stamps/like_bubble.png'),
+  'img:phone_heart':        require('../assets/stamps/phone_heart.png'),
+  'img:shooting_star':      require('../assets/stamps/shooting_star.png'),
+  'img:sparkles':           require('../assets/stamps/sparkles.png'),
+};
 
 const BRUSH_TOOLS: { id: DrawTool; icon: string; family?: 'mci' }[] = [
   { id: 'marker', icon: 'brush' },
@@ -43,15 +58,25 @@ export default function EditorScreen() {
   const insets = useSafeAreaInsets();
   const canvasRef = useRef<DoodleCanvasRef>(null);
   const [color, setColor] = useState('#FFD600');
-  const [tool, setTool] = useState<DrawTool>('pen');
+  const [tool, setTool] = useState<DrawTool | null>('pen');
   const [activeTab, setActiveTab] = useState<EditorTab>('brush');
   const [activeStamp, setActiveStamp] = useState<string | null>(null);
   const [stampCategory, setStampCategory] = useState(0);
+  const [stampSize, setStampSize] = useState<'S' | 'M' | 'L'>('M');
   const [uploading, setUploading] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
-  const { createPost, addDoodle } = usePosts();
-  const { user } = useAuth();
-  const { location } = useLocation();
+  const [hasChanges, setHasChanges] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
+  const toastAnim = useRef(new Animated.Value(0)).current;
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    Animated.sequence([
+      Animated.timing(toastAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.delay(900),
+      Animated.timing(toastAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start();
+  };
 
   const BASE_STROKE = 10;
 
@@ -60,40 +85,28 @@ export default function EditorScreen() {
     if (tab === 'eraser') {
       setTool('eraser');
       setActiveStamp(null);
+      showToast('문질러서 낙서를 지워요');
     } else if (tab === 'brush') {
-      if (tool === 'eraser') setTool('pen');
+      if (tool === 'eraser' || tool === null) setTool('pen');
       setActiveStamp(null);
     } else if (tab === 'stamp') {
       setActiveStamp(activeStamp ?? STAMP_CATEGORIES[0].emojis[0]);
     } else if (tab === 'text') {
-      // 추후 구현
+      showToast('텍스트 기능은 준비 중이에요 ✍️');
     }
   };
 
   const handleDone = async () => {
-    if (!user) {
-      Alert.alert('로그인 필요', '낙서를 올리려면 로그인이 필요합니다.', [
-        { text: '취소' },
-        { text: '로그인', onPress: () => router.push('/auth') },
-      ]);
-      return;
-    }
     setUploading(true);
     try {
       const tempUri = await canvasRef.current?.exportAsJpeg();
       if (!tempUri) throw new Error('이미지 추출 실패');
-      if (postId) {
-        const { error } = await addDoodle({ postId, imageUri: tempUri, userId: user.id });
-        if (error) throw error;
-        router.back();
-      } else {
-        if (!location) throw new Error('위치 정보를 가져올 수 없습니다.');
-        const { error } = await createPost({ lat: location.lat, lng: location.lng, imageUri: tempUri, userId: user.id });
-        if (error) throw error;
-        router.replace('/(tabs)');
-      }
+      router.replace({
+        pathname: '/camera',
+        params: { previewUri: tempUri, isEdited: '1', ...(postId ? { postId } : {}) },
+      });
     } catch (e: any) {
-      Alert.alert('업로드 실패', e.message ?? '다시 시도해주세요.');
+      Alert.alert('오류', e.message ?? '다시 시도해주세요.');
     } finally {
       setUploading(false);
     }
@@ -102,24 +115,27 @@ export default function EditorScreen() {
   if (!imageUri) return null;
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={styles.container}>
 
       {/* 상단 바 */}
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
-          <Ionicons name="close" size={22} color="#111" />
-        </TouchableOpacity>
-        <Text style={styles.title}>{postId ? '낙서 추가' : '낙서 편집'}</Text>
+      <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
+        {hasChanges
+          ? <TouchableOpacity style={styles.iconBtn} onPress={() => canvasRef.current?.undo()}>
+              <Ionicons name="arrow-back" size={22} color="#fff" />
+            </TouchableOpacity>
+          : <View style={styles.iconBtn} />
+        }
+        <Text style={styles.title}>{postId ? '낙서 추가' : '낙서하기'}</Text>
         <TouchableOpacity onPress={handleDone} disabled={uploading} style={[styles.doneTextBtn, uploading && { opacity: 0.5 }]}>
           {uploading
-            ? <ActivityIndicator size="small" color="#111" />
+            ? <ActivityIndicator size="small" color="#fff" />
             : <Text style={styles.doneText}>완료</Text>
           }
         </TouchableOpacity>
       </View>
 
-      {/* 캔버스 */}
-      <View style={styles.canvasWrapper}>
+      {/* 캔버스 - 전체 화면 */}
+      <View style={StyleSheet.absoluteFill}>
         <DoodleCanvas
           ref={canvasRef}
           imageUri={imageUri}
@@ -127,6 +143,9 @@ export default function EditorScreen() {
           strokeWidth={BASE_STROKE}
           tool={tool}
           activeStamp={activeStamp}
+          onStampPlaced={() => setActiveStamp(null)}
+          disableDraw={activeTab === 'stamp' || !tool}
+          onChange={(hasItems) => setHasChanges(hasItems)}
         />
       </View>
 
@@ -164,9 +183,9 @@ export default function EditorScreen() {
                 <TouchableOpacity
                   key={t.id}
                   style={[styles.toolBtn, tool === t.id && styles.toolBtnActive]}
-                  onPress={() => setTool(t.id)}
+                  onPress={() => setTool(tool === t.id ? null : t.id)}
                 >
-                  <Ionicons name={t.icon as any} size={22} color={tool === t.id ? '#111' : '#bbb'} />
+                  <Ionicons name={t.icon as any} size={22} color={tool === t.id ? '#fff' : 'rgba(255,255,255,0.4)'} />
                 </TouchableOpacity>
               ))}
             </View>
@@ -188,7 +207,7 @@ export default function EditorScreen() {
               ))}
             </ScrollView>
 
-            {/* 이모지 그리드 */}
+            {/* 스탬프 그리드 */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stampGrid}>
               {STAMP_CATEGORIES[stampCategory].emojis.map((emoji) => (
                 <TouchableOpacity
@@ -196,49 +215,19 @@ export default function EditorScreen() {
                   onPress={() => setActiveStamp(emoji)}
                   style={[styles.stampBtn, activeStamp === emoji && styles.stampBtnActive]}
                 >
-                  <Text style={styles.stampEmoji}>{emoji}</Text>
+                  {emoji.startsWith('img:') ? (
+                    <Image source={IMAGE_STAMP_PREVIEWS[emoji]} style={styles.stampImage} />
+                  ) : (
+                    <Text style={styles.stampEmoji}>{emoji}</Text>
+                  )}
                 </TouchableOpacity>
               ))}
             </ScrollView>
           </View>
         )}
 
-        {activeTab === 'text' && (
-          <View style={styles.comingSoon}>
-            <Text style={styles.comingSoonText}>텍스트 기능은 준비 중이에요 ✍️</Text>
-          </View>
-        )}
-
-        {activeTab === 'eraser' && (
-          <View style={styles.eraserPanel}>
-            <MaterialCommunityIcons name="eraser" size={28} color="#bbb" />
-            <Text style={styles.eraserLabel}>캔버스를 문질러 지워요</Text>
-          </View>
-        )}
-
-        {/* undo / redo / 전체 지우기 */}
-        <View style={styles.bottomRow}>
-          <TouchableOpacity style={styles.historyBtn} onPress={() => canvasRef.current?.undo()}>
-            <Ionicons name="arrow-undo" size={20} color="#555" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.historyBtn} onPress={() => canvasRef.current?.redo()}>
-            <Ionicons name="arrow-redo" size={20} color="#555" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }} />
-          <TouchableOpacity
-            style={styles.clearAllBtn}
-            onPress={() => Alert.alert('전체 지우기', '모든 낙서를 지울까요?', [
-              { text: '취소', style: 'cancel' },
-              { text: '지우기', style: 'destructive', onPress: () => canvasRef.current?.clear() },
-            ])}
-          >
-            <Ionicons name="scan-outline" size={16} color="#555" />
-            <Text style={styles.clearAllText}>전체 지우기</Text>
-          </TouchableOpacity>
-        </View>
-
         {/* 탭 바 */}
-        <View style={styles.tabBar}>
+        <View style={[styles.tabBar]}>
           {([
             { id: 'brush' as EditorTab,  label: '브러시', icon: 'brush-outline' },
             { id: 'stamp' as EditorTab,  label: '스탬프', icon: 'happy-outline' },
@@ -251,14 +240,19 @@ export default function EditorScreen() {
               onPress={() => handleTabPress(tab.id)}
             >
               {tab.id === 'eraser'
-                ? <MaterialCommunityIcons name="eraser" size={20} color={activeTab === tab.id ? '#111' : '#bbb'} />
-                : <Ionicons name={tab.icon as any} size={20} color={activeTab === tab.id ? '#111' : '#bbb'} />
+                ? <MaterialCommunityIcons name="eraser" size={20} color={activeTab === tab.id ? '#fff' : 'rgba(255,255,255,0.4)'} />
+                : <Ionicons name={tab.icon as any} size={20} color={activeTab === tab.id ? '#fff' : 'rgba(255,255,255,0.4)'} />
               }
               <Text style={[styles.tabLabel, activeTab === tab.id && styles.tabLabelActive]}>{tab.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
       </View>
+
+      {/* 토스트 */}
+      <Animated.View pointerEvents="none" style={[styles.toast, { opacity: toastAnim }]}>
+        <Text style={styles.toastText}>{toastMsg}</Text>
+      </Animated.View>
 
       {/* 전체 색상 팔레트 모달 */}
       <Modal visible={showColorPicker} transparent animationType="slide" onRequestClose={() => setShowColorPicker(false)}>
@@ -285,22 +279,21 @@ export default function EditorScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
+  container: { flex: 1, backgroundColor: '#000' },
 
   topBar: {
+    position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingVertical: 12,
+    paddingHorizontal: 16, paddingBottom: 12,
   },
-  title: { fontSize: 16, fontWeight: '600', color: '#111' },
+  title: { fontSize: 16, fontWeight: '600', color: '#fff' },
   iconBtn: { padding: 4, width: 48 },
   doneTextBtn: { padding: 4, width: 48, alignItems: 'flex-end' },
-  doneText: { fontSize: 16, fontWeight: '600', color: '#111' },
-
-  canvasWrapper: { flex: 1 },
+  doneText: { fontSize: 16, fontWeight: '600', color: '#fff' },
 
   toolbar: {
-    backgroundColor: '#fff', paddingTop: 8, paddingHorizontal: 20,
-    borderTopWidth: 1, borderTopColor: '#f0f0f0', gap: 10,
+    position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 10,
+    paddingTop: 8, paddingHorizontal: 20, gap: 10,
   },
 
   /* 브러시 패널 */
@@ -312,9 +305,9 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
     borderWidth: 2.5, borderColor: 'transparent',
   },
-  colorDotOuterActive: { borderColor: '#111' },
+  colorDotOuterActive: { borderColor: '#fff' },
   colorDot: { width: 27, height: 27, borderRadius: 14 },
-  colorDotWhite: { borderWidth: 1.5, borderColor: '#ddd' },
+  colorDotWhite: { borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)' },
   rainbowBtn: { marginLeft: 8, width: 30, height: 30, borderRadius: 15 },
 
   brushRow: { flexDirection: 'row', gap: 6 },
@@ -322,67 +315,58 @@ const styles = StyleSheet.create({
     width: 44, height: 44, borderRadius: 12,
     alignItems: 'center', justifyContent: 'center',
   },
-  toolBtnActive: { backgroundColor: '#f0f0f0' },
+  toolBtnActive: { backgroundColor: 'rgba(255,255,255,0.25)' },
 
   /* 스탬프 패널 */
   stampPanel: { gap: 10 },
   categoryRow: { flexDirection: 'row', gap: 8, paddingBottom: 2 },
   categoryBtn: {
     paddingHorizontal: 14, paddingVertical: 6,
-    borderRadius: 16, borderWidth: 1.5, borderColor: '#e0e0e0',
-    backgroundColor: '#fff',
+    borderRadius: 16, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: 'transparent',
   },
-  categoryBtnActive: { backgroundColor: '#111', borderColor: '#111' },
-  categoryLabel: { fontSize: 13, fontWeight: '600', color: '#888' },
-  categoryLabelActive: { color: '#fff' },
+  categoryBtnActive: { backgroundColor: 'rgba(255,255,255,0.9)', borderColor: '#fff' },
+  categoryLabel: { fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.7)' },
+  categoryLabelActive: { color: '#111' },
   stampGrid: { flexDirection: 'row', gap: 8 },
   stampBtn: {
     width: 50, height: 50, borderRadius: 14,
     alignItems: 'center', justifyContent: 'center',
-    backgroundColor: '#f8f8f8',
+    backgroundColor: 'rgba(255,255,255,0.15)',
   },
   stampBtnActive: {
-    backgroundColor: '#fff',
-    borderWidth: 2.5, borderColor: '#111',
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderWidth: 2.5, borderColor: '#fff',
   },
   stampEmoji: { fontSize: 26 },
+  stampImage: { width: 32, height: 32 },
 
-  /* 텍스트 패널 */
-  comingSoon: {
-    height: 80, alignItems: 'center', justifyContent: 'center',
+  /* 토스트 */
+  toast: {
+    position: 'absolute', alignSelf: 'center', top: '45%', zIndex: 50,
+    backgroundColor: 'rgba(0,0,0,0.65)', paddingHorizontal: 20, paddingVertical: 10,
+    borderRadius: 20,
   },
-  comingSoonText: { fontSize: 14, color: '#bbb' },
-
-  /* 지우개 패널 */
-  eraserPanel: {
-    height: 80, flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'center', gap: 10,
-  },
-  eraserLabel: { fontSize: 14, color: '#bbb' },
-
-  /* undo/redo/clear */
-  bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  historyBtn: { width: 40, height: 36, alignItems: 'center', justifyContent: 'center' },
-  clearAllBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8 },
-  clearAllText: { fontSize: 13, color: '#555', fontWeight: '500' },
+  toastText: { color: '#fff', fontSize: 14, fontWeight: '500' },
 
   /* 탭 바 */
   tabBar: {
-    flexDirection: 'row', borderTopWidth: 1, borderTopColor: '#f0f0f0',
-    paddingTop: 8,
+    flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.2)', paddingTop: 8,
   },
   tabItem: {
     flex: 1, alignItems: 'center', justifyContent: 'center',
     gap: 3, paddingVertical: 4,
   },
   tabItemActive: {},
-  tabLabel: { fontSize: 11, color: '#bbb', fontWeight: '500' },
-  tabLabelActive: { color: '#111' },
+  tabLabel: { fontSize: 11, color: 'rgba(255,255,255,0.5)', fontWeight: '500' },
+  tabLabelActive: { color: '#fff' },
 
   /* 색상 모달 */
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
   modalSheet: {
-    backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22,
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 22, borderTopRightRadius: 22,
     paddingTop: 20, paddingHorizontal: 20, paddingBottom: 40, gap: 18,
   },
   modalTitle: { fontSize: 16, fontWeight: '600', color: '#111', textAlign: 'center' },

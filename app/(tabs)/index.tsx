@@ -14,49 +14,65 @@ import { supabase } from '../../lib/supabase';
 import { usePosts } from '../../hooks/usePosts';
 import { useLocation } from '../../hooks/useLocation';
 import { useAuth } from '../../hooks/useAuth';
+import { useNotifications } from '../../hooks/useNotifications';
 import { Post } from '../../types';
 
-function FloatingPin({ imageUri }: { imageUri: string }) {
+const PIN_SIZES = [
+  { size: 64, radius: 16, border: 3, float: 6 },  // tier 1 (가까이)
+  { size: 40, radius: 10, border: 2, float: 4 },  // tier 2 (중간)
+  { size: 22, radius: 6,  border: 1.5, float: 2 }, // tier 3 (멀리)
+];
+
+function FloatingPin({ imageUri, tier, onImageLoad }: { imageUri: string; tier: number; onImageLoad?: () => void }) {
   const floatAnim = useRef(new Animated.Value(0)).current;
+  const { size, radius, border, float } = PIN_SIZES[tier];
 
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
-        Animated.timing(floatAnim, { toValue: -6, duration: 1400, useNativeDriver: false }),
+        Animated.timing(floatAnim, { toValue: -float, duration: 1400, useNativeDriver: false }),
         Animated.timing(floatAnim, { toValue: 0, duration: 1400, useNativeDriver: false }),
       ])
     ).start();
-  }, []);
+  }, [float]);
 
   return (
     <Animated.View style={{ transform: [{ translateY: floatAnim }] }}>
-      <View style={pinStyles.card}>
-        <Image source={{ uri: imageUri }} style={pinStyles.image} />
+      <View style={{
+        width: size, height: size,
+        borderRadius: radius,
+        borderWidth: border,
+        borderColor: '#fff',
+        overflow: 'hidden',
+        backgroundColor: '#e0e0e0',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.22,
+        shadowRadius: 6,
+        elevation: 6,
+      }}>
+        <Image source={{ uri: imageUri }} style={{ width: size, height: size }} onLoad={onImageLoad} />
       </View>
     </Animated.View>
   );
 }
 
-const pinStyles = StyleSheet.create({
-  card: {
-    width: 64,
-    height: 64,
-    borderRadius: 16,
-    borderWidth: 3,
-    borderColor: '#fff',
-    overflow: 'hidden',
-    backgroundColor: '#e0e0e0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
-});
+function PostMarker({ post, zoomTier, onTap }: { post: Post; zoomTier: number; onTap: () => void }) {
+  const [imageReady, setImageReady] = useState(false);
+  return (
+    <NaverMapMarkerOverlay
+      key={`${post.id}-${imageReady}`}
+      latitude={post.lat}
+      longitude={post.lng}
+      onTap={onTap}
+      width={PIN_SIZES[zoomTier].size + 6}
+      height={PIN_SIZES[zoomTier].size + 14}
+      anchor={{ x: 0.5, y: 0.5 }}
+    >
+      <FloatingPin imageUri={post.image_url} tier={zoomTier} onImageLoad={() => setImageReady(true)} />
+    </NaverMapMarkerOverlay>
+  );
+}
 
 
 export default function MapScreen() {
@@ -65,6 +81,7 @@ export default function MapScreen() {
   const { location, permissionStatus, requestPermission } = useLocation();
   const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
+  useNotifications(user?.id ?? null, location?.lat, location?.lng);
 
   useFocusEffect(useCallback(() => {
     if (!user) return;
@@ -76,23 +93,15 @@ export default function MapScreen() {
       .then(({ count }) => setUnreadCount(count ?? 0));
   }, [user]));
   const mapRef = useRef<NaverMapViewRef>(null);
-  const [selectedPost, setSelectedPost] = useState<Post | null>(null);
-  const cardAnim = useRef(new Animated.Value(0)).current;
   const currentCamera = useRef({ lat: location?.lat ?? 37.5643, lng: location?.lng ?? 126.9393, zoom: 14 });
-
-  const showCard = (post: Post) => {
-    setSelectedPost(post);
-    Animated.spring(cardAnim, { toValue: 1, useNativeDriver: true, tension: 60, friction: 10 }).start();
-  };
-
-  const hideCard = () => {
-    Animated.timing(cardAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => setSelectedPost(null));
-  };
-
-  const cardTranslateY = cardAnim.interpolate({ inputRange: [0, 1], outputRange: [220, 0] });
+  const [zoomTier, setZoomTier] = useState(0);
 
   const handleCameraIdle = ({ region, zoom, latitude, longitude }: { region: Region; zoom?: number; latitude?: number; longitude?: number }) => {
-    if (zoom != null) currentCamera.current.zoom = zoom;
+    if (zoom != null) {
+      currentCamera.current.zoom = zoom;
+      const tier = zoom >= 14 ? 0 : zoom >= 11 ? 1 : 2;
+      setZoomTier((prev) => (prev !== tier ? tier : prev));
+    }
     if (latitude != null) currentCamera.current.lat = latitude;
     if (longitude != null) currentCamera.current.lng = longitude;
     fetchPostsByRegion({
@@ -145,29 +154,18 @@ export default function MapScreen() {
 
   return (
     <View style={styles.container}>
-      {/* 상단 헤더 */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <Text style={styles.logo}>sgg</Text>
-        <TouchableOpacity style={styles.bellBtn} onPress={() => router.push('/notifications')}>
-          <Ionicons name="notifications-outline" size={22} color="#111" />
-          {unreadCount > 0 && (
-            <View style={styles.bellBadge}>
-              <Text style={styles.bellBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
-
       {/* 지도 */}
       <NaverMapView
         ref={mapRef}
         style={styles.map}
         initialCamera={{ latitude: location?.lat ?? 37.5643, longitude: location?.lng ?? 126.9393, zoom: 14 }}
         onCameraIdle={handleCameraIdle}
-        onTapMap={hideCard}
         isShowZoomControls={false}
       >
-        {/* 현재 위치 파란 점 */}
+        {posts.map((post) => (
+          <PostMarker key={post.id} post={post} zoomTier={zoomTier} onTap={() => router.push({ pathname: '/camera', params: { previewUri: post.image_url, postId: post.id } })} />
+        ))}
+        {/* 현재 위치 파란 점 — 항상 최상단 */}
         {location && (
           <NaverMapMarkerOverlay
             latitude={location.lat}
@@ -175,26 +173,27 @@ export default function MapScreen() {
             width={22}
             height={22}
             anchor={{ x: 0.5, y: 0.5 }}
+            zIndex={1000}
           >
             <View style={styles.myLocationDot}>
               <View style={styles.myLocationInner} />
             </View>
           </NaverMapMarkerOverlay>
         )}
-        {posts.map((post) => (
-          <NaverMapMarkerOverlay
-            key={post.id}
-            latitude={post.lat}
-            longitude={post.lng}
-            onTap={() => showCard(post)}
-            width={70}
-            height={80}
-            anchor={{ x: 0.5, y: 0.5 }}
-          >
-            <FloatingPin imageUri={post.image_url} />
-          </NaverMapMarkerOverlay>
-        ))}
       </NaverMapView>
+
+      {/* 플로팅 벨 버튼 */}
+      <TouchableOpacity
+        style={[styles.bellBtn, { top: insets.top + 12 }]}
+        onPress={() => router.push('/notifications')}
+      >
+        <Ionicons name="notifications-outline" size={22} color="#111" />
+        {unreadCount > 0 && (
+          <View style={styles.bellBadge}>
+            <Text style={styles.bellBadgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+          </View>
+        )}
+      </TouchableOpacity>
 
       {loading && (
         <View style={styles.loader}>
@@ -203,7 +202,7 @@ export default function MapScreen() {
       )}
 
       {/* 우하단 컨트롤 패널 */}
-      <View style={[styles.mapControls, { bottom: selectedPost ? 230 : insets.bottom + 96 }]}>
+      <View style={[styles.mapControls, { bottom: insets.bottom + 96 }]}>
         <TouchableOpacity style={styles.mapControlBtn} onPress={zoomIn}>
           <Ionicons name="add" size={20} color="#111" />
         </TouchableOpacity>
@@ -217,43 +216,6 @@ export default function MapScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* 하단 미리보기 카드 */}
-      {selectedPost && (
-        <Animated.View
-          style={[
-            styles.previewCard,
-            { paddingBottom: insets.bottom + 16, transform: [{ translateY: cardTranslateY }] },
-          ]}
-        >
-          <View style={styles.previewHandle} />
-          <View style={styles.previewContent}>
-            <TouchableOpacity onPress={() => router.push(`/post/${selectedPost.id}`)}>
-              <Image source={{ uri: selectedPost.image_url }} style={styles.previewThumb} />
-            </TouchableOpacity>
-            <View style={styles.previewInfo}>
-              <View style={styles.previewMeta}>
-                <Ionicons name="pencil" size={14} color="#FF4757" />
-                <Text style={styles.previewCount}>낙서 {selectedPost.doodle_count}개</Text>
-              </View>
-              <Text style={styles.previewDate}>
-                {new Date(selectedPost.created_at).toLocaleDateString('ko-KR')}
-              </Text>
-              <TouchableOpacity onPress={() => router.push(`/post/${selectedPost.id}`)}>
-                <Text style={styles.previewDetail}>자세히 보기 →</Text>
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity style={styles.previewClose} onPress={hideCard}>
-              <Ionicons name="close" size={18} color="#999" />
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity
-            style={styles.previewDoodleBtn}
-            onPress={() => router.push({ pathname: '/editor', params: { imageUri: selectedPost.image_url, postId: selectedPost.id } })}
-          >
-            <Text style={styles.previewDoodleBtnText}>✏️ 덧칠하기</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      )}
     </View>
   );
 }
@@ -261,22 +223,23 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
 
-  header: {
-    position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 20, paddingBottom: 10, backgroundColor: '#fff',
+  bellBtn: {
+    position: 'absolute', right: 16, zIndex: 10,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: '#fff',
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12, shadowRadius: 6, elevation: 4,
   },
-  logo: { fontSize: 22, fontWeight: '800', color: '#111', letterSpacing: -1 },
-  bellBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   bellBadge: {
-    position: 'absolute', top: 2, right: 2,
+    position: 'absolute', top: 6, right: 6,
     minWidth: 16, height: 16, borderRadius: 8,
     backgroundColor: '#FF4757', alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: 3,
   },
   bellBadgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
 
-  map: { flex: 1, marginTop: 60 },
+  map: { flex: 1 },
 
   myLocationDot: {
     width: 22, height: 22, borderRadius: 11,

@@ -18,9 +18,14 @@
       "infoPlist": {
         "NSCameraUsageDescription": "사진을 찍어 지도에 낙서를 올리기 위해 카메라가 필요합니다.",
         "NSLocationWhenInUseUsageDescription": "현재 위치를 지도에 표시하기 위해 위치 정보가 필요합니다.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "현재 위치를 지도에 표시하기 위해 위치 정보가 필요합니다."
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "현재 위치를 지도에 표시하기 위해 위치 정보가 필요합니다.",
+        "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.oseong.sgg"
+      "bundleIdentifier": "com.oseong.sgg",
+      "privacyManifests": {},
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -60,7 +65,14 @@
         {
           "client_id": "1c0grdqw4a"
         }
-      ]
-    ]
+      ],
+      "expo-font"
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "5908608a-ce76-433f-af6d-44d4e2477ca4"
+      }
+    }
   }
 }
